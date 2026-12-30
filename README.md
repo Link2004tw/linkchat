@@ -23,6 +23,36 @@ Clerk Flutter SDK, `web_socket_channel`, Drift and Hive.
 | **Notifications** | FCM push wiring (`firebase_messaging`; enabled once Firebase is configured) with tap-to-open routing, plus local notifications on Linux desktop; Android battery-optimisation prompt |
 | **UI** | Material 3, light / dark / system theme with selectable seed colour |
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="screenshots/01_chat_list.png" width="220" alt="Chat list" /></td>
+    <td><img src="screenshots/02_chat_room.png" width="220" alt="Group chat room" /></td>
+    <td><img src="screenshots/03_direct_chat_dark.png" width="220" alt="Direct chat in dark mode" /></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/04_friends.png" width="220" alt="Friends" /></td>
+    <td><img src="screenshots/05_requests.png" width="220" alt="Friend requests" /></td>
+    <td><img src="screenshots/06_room_settings.png" width="220" alt="Room settings" /></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/07_room_members.png" width="220" alt="Room members and roles" /></td>
+    <td><img src="screenshots/08_code_words.png" width="220" alt="Encrypted code-word dictionary" /></td>
+    <td></td>
+  </tr>
+</table>
+
+Rendered from the real screens with mocked providers (no network) by
+`tool/screenshots_test.dart`. Regenerate them with:
+
+```bash
+flutter test tool/screenshots_test.dart   # writes screenshots/*.png
+```
+
+The generator lives in `tool/`, not `test/`, so it does not run as part of
+`flutter test`.
+
 ## How it talks to the backend
 
 - **REST**: `https://host/api/...` with `Authorization: Bearer <Clerk JWT>`
@@ -101,6 +131,8 @@ and widget tests for the main screens.
 - `lib/db/local_db.dart` — local-first storage foundation (Drift/SQLite mirror
   of the chat list and message history), with its DAO tests in
   `test/local_db_test.dart`
+- `tool/screenshots_test.dart` — renders the README screenshots from the real
+  screens with mocked providers
 - The backend side — endpoints, permission model, E2E dictionary storage and
   accepted risks — is documented in the
   [chat-system](https://github.com/Link2004tw/chat-system) repo
