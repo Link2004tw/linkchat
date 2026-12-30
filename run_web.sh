@@ -2,19 +2,18 @@
 # Runs the Flutter app in Chrome (web), pulling CLERK_PUBLISHABLE_KEY from an
 # .env file so you don't have to type it every time.
 #
-# Browser builds talk to the backend at http://localhost:3001 (NOT the ngrok
-# domain): ngrok's free plan shows its browser-warning splash page
-# (ERR_NGROK_6024) for every browser request and WebSocket upgrade, so browser
-# traffic must reach the backend directly. Start the tunnel first:
+# Browser builds talk to the backend at http://localhost:3001 by default
+# (override with API_HOST=http://host:port). If the backend runs on another
+# machine, tunnel it first:
 #
-#   ssh -N -L 3001:localhost:3001 link@fastify-server.local
+#   ssh -N -L 3001:localhost:3001 user@backend-host
 #
 #   ./run_web.sh                                  # tunnel at localhost:3001
 #   API_HOST=http://192.168.1.20:3001 ./run_web.sh  # override the API host too
 #
-# Native targets (Android/iOS/Linux desktop) do NOT need this — their requests
-# carry a non-browser User-Agent, which bypasses ngrok's splash page, so they
-# keep using the default public ngrok URL.
+# Note: a tunnel that injects a browser-warning interstitial (e.g. ngrok's
+# free plan) blocks browser requests and WebSocket upgrades — browser traffic
+# must reach the backend without one.
 
 set -euo pipefail
 
@@ -58,11 +57,10 @@ fi
 API_HOST="${API_HOST:-http://localhost:3001}"
 
 # The tunnel must be up before the app can reach the backend.
-if ! curl -sS -o /dev/null --max-time 3 "$API_HOST/api/clerk/v1/health" \
-  -H "ngrok-skip-browser-warning: true"; then
+if ! curl -sS -o /dev/null --max-time 3 "$API_HOST/api/clerk/v1/health"; then
   echo "error: $API_HOST is not reachable." >&2
   echo "Start the SSH tunnel first, or set API_HOST to your backend:" >&2
-  echo "  ssh -N -L 3001:localhost:3001 link@fastify-server.local" >&2
+  echo "  ssh -N -L 3001:localhost:3001 user@backend-host" >&2
   exit 1
 fi
 

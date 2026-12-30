@@ -6,11 +6,11 @@
 /// flutter run --dart-define=API_HOST=http://192.168.1.20:3001           # full http URL
 /// flutter run --dart-define=API_HOST=https://my-domain                  # full https URL
 /// ```
-/// By default the app talks to the public backend URL (the Fastify server on
-/// this machine exposed through ngrok over https), so it works from any
-/// device without extra flags. The backend and its database are co-located on
-/// the same device. When developing on the same machine, override with a LAN
-/// IP or localhost.
+/// By default the app talks to a local backend at http://localhost:3001
+/// (the Fastify server from the chat-system backend on the same machine).
+/// Point it elsewhere with `API_HOST`, e.g. `10.0.2.2:3001` from the Android
+/// emulator, a LAN IP from a physical device, or a full `https://` URL for a
+/// deployed backend.
 ///
 /// The backend (Fastify) listens on port 3001 by default (server.ts; a
 /// `PORT` in backend/.env can override it) and binds 0.0.0.0. The public URL
@@ -19,9 +19,9 @@
 class AppConfig {
   AppConfig._();
 
-  /// Default public backend host (ngrok → the Fastify server on this device).
-  static const String _defaultApiHost =
-      'flirtatiously-chalcolithic-bria.ngrok-free.dev';
+  /// Default backend host for local development (the Fastify server on this
+  /// machine, chat-system → `http://localhost:3001`; not TLS).
+  static const String _defaultApiHost = 'localhost';
 
   static const String _apiHostOverride = String.fromEnvironment('API_HOST');
 
@@ -53,11 +53,11 @@ class AppConfig {
     return 'pk_test_aGFybWxlc3MtYnVubnktMzkuY2xlcmsuYWNjb3VudHMuZGV2JA';
   }
 
-  /// Whether the backend is reached over TLS. The public URL defaults to
-  /// https; only an explicit `http://` override opts out.
+  /// Whether the backend is reached over TLS. The local default is plain
+  /// http; an override opts in to TLS by giving a full `https://` URL.
   static bool get useHttps {
     if (_apiHostOverride.isNotEmpty) return _overrideIsHttps;
-    return true;
+    return false;
   }
 
   /// http:// override port (ignored for the https public URL). Local LAN

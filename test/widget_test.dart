@@ -12,22 +12,16 @@ void main() {
     expect(AppConfig.clerkPublishableKey, startsWith('pk_test_'));
   });
 
-  test('API host defaults to the public ngrok backend over https/wss', () {
-    // The backend + DB are co-located on the dev machine and exposed through
-    // ngrok, so the default talks to that public URL from any device. Local
-    // dev overrides it via --dart-define=API_HOST.
-    expect(
-      AppConfig.apiHost,
-      'flirtatiously-chalcolithic-bria.ngrok-free.dev',
-    );
-    expect(AppConfig.useHttps, isTrue);
-    expect(
-      AppConfig.api('/chats/all'),
-      'https://flirtatiously-chalcolithic-bria.ngrok-free.dev/api/chats/all',
-    );
+  test('API host defaults to a local http backend on port 3001', () {
+    // The default is the local Fastify backend (chat-system on the same
+    // machine). Emulator/device/deployed setups override it via
+    // --dart-define=API_HOST.
+    expect(AppConfig.apiHost, 'localhost');
+    expect(AppConfig.useHttps, isFalse);
+    expect(AppConfig.api('/chats/all'), 'http://localhost:3001/api/chats/all');
     expect(
       AppConfig.chatWsUrl(chatId: 'c1'),
-      'wss://flirtatiously-chalcolithic-bria.ngrok-free.dev:443/ws/chat?chatId=c1',
+      'ws://localhost:3001/ws/chat?chatId=c1',
     );
   });
 
