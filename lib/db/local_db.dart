@@ -49,13 +49,11 @@ class ChatListRows extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
-
-  @override
-  List<Set<Column>> get uniqueKeys => [];
 }
 
 /// One message row across all chats. Mirrors what REST pages and (later,
 /// L3) WS events deliver; pending/optimistic sends are never persisted.
+@TableIndex(name: 'msg_chat_time', columns: {#chatId, #createdAtMs})
 class MessageRows extends Table {
   /// Server message id. Optimistic rows (`pending-…`) are skipped on write.
   TextColumn get id => text()();
@@ -72,8 +70,6 @@ class MessageRows extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
-
-  @TableIndex(name: 'msg_chat_time', columns: {#chatId, #createdAtMs})
 }
 
 /// A page of stored messages shaped like the server's response, so offline
@@ -112,7 +108,7 @@ class LocalDb extends _$LocalDb {
 
 int? _toEpochMs(DateTime? dt) => dt?.millisecondsSinceEpoch;
 
-@driftAccessor
+@DriftAccessor(tables: [ChatListRows])
 class ChatListDao extends DatabaseAccessor<LocalDb> with _$ChatListDaoMixin {
   ChatListDao(super.db);
 
@@ -168,35 +164,37 @@ class ChatListDao extends DatabaseAccessor<LocalDb> with _$ChatListDaoMixin {
       ChatSummary.fromJson(jsonDecode(row.payload) as Map<String, dynamic>);
 }
 
-@driftAccessor
+@DriftAccessor(tables: [MessageRows])
 class MessageDao extends DatabaseAccessor<LocalDb> with _$MessageDaoMixin {
   MessageDao(super.db);
 
-  MessageRowsCompanion _rowFor(ChatMessage m) => MessageRowsCompanion.insert(
+  MessageRowsCompanion _rowFor(String chatId, ChatMessage m) =>
+      MessageRowsCompanion.insert(
         id: m.id!,
-        chatId: m.chat ?? '',
+        chatId: chatId,
         createdAtMs: _toEpochMs(m.createdAt) ?? 0,
         payload: jsonEncode(m.toJson()),
       );
 
-  /// Persists real messages; skips optimistic rows (`pending-…`) and failed
-  /// sends — same rule as today's ChatCache room pages. Deduplicates by id
-  /// (server wins over any earlier copy).
-  Future<void> upsertMessages(Iterable<ChatMessage> messages) async {
+  /// Persists real messages under [chatId] (the model itself doesn't carry
+  /// a chat field); skips optimistic rows (`pending-…`) and failed sends —
+  /// same rule as today's ChatCache room pages. Deduplicates by id (server
+  /// wins over any earlier copy).
+  Future<void> upsertMessages(String chatId, Iterable<ChatMessage> messages) async {
     final real = messages.where((m) => m.id != null && m.pendingId == null && !m.sendFailed);
     await batch((b) {
       for (final m in real) {
-        b.insert(messageRows, _rowFor(m), onConflict: DoUpdate((_) => _rowFor(m)));
+        b.insert(messageRows, _rowFor(chatId, m), onConflict: DoUpdate((_) => _rowFor(chatId, m)));
       }
     });
   }
 
   Future<int> countForChat(String chatId) async {
     final count = countAll(filter: messageRows.chatId.equals(chatId));
-    final row = await (
-      selectOnly(messageRows..where(messageRows.chatId.equals(chatId)))
-        ..addColumns([count])
-    ).getSingle();
+    final row = await (selectOnly(messageRows)
+          ..addColumns([count])
+          ..where(messageRows.chatId.equals(chatId)))
+        .getSingle();
     return row.read(count) ?? 0;
   }
 
@@ -234,7 +232,7 @@ class MessageDao extends DatabaseAccessor<LocalDb> with _$MessageDaoMixin {
         (r) =>
             r.chatId.equals(chatId) &
             (r.createdAtMs.isSmallerThanValue(cursor.createdAtMs) |
-                (r.createdAtMs.equals(cursor.createdAtMs) & r.id.isSmallerThan(beforeId))),
+                (r.createdAtMs.equals(cursor.createdAtMs) & r.id.isSmallerThanValue(beforeId))),
       )
       ..orderBy([
             (r) => OrderingTerm.desc(r.createdAtMs),
