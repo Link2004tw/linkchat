@@ -1,42 +1,106 @@
-# chat_app
+# linkchat
 
-A new Flutter project.
+A Flutter chat client for the [chat-system](https://github.com/Link2004tw/chat-system)
+backend — real-time messaging over WebSockets, friends & DMs, groups with a
+full role/permission model, media sharing, an end-to-end encrypted per-chat
+code-word dictionary, and a local-first storage foundation.
 
-## Running the app
+Runs on Android, Linux desktop and the web. Built with Riverpod, the official
+Clerk Flutter SDK, `web_socket_channel`, Drift and Hive.
 
-The backend is exposed through ngrok at the default public URL
-(`https://flirtatiously-chalcolithic-bria.ngrok-free.dev`). Native targets
-(Android, iOS, Linux desktop) talk to it directly — their requests carry a
-non-browser User-Agent, which bypasses ngrok's free-plan browser-warning
-splash page.
+## Features
 
-- **Linux desktop**: `./run_linux.sh`
-- **Web (Chrome)**: `./run_web.sh` — browser traffic cannot use the ngrok
-  domain (ngrok's interstitial blocks browser requests/WebSockets on the free
-  plan), so it goes through an SSH tunnel to the backend instead:
+| Area | What it does |
+|---|---|
+| **Auth** | Clerk sign-in (email + password; Google OAuth via the system browser on desktop); session JWTs feed REST (`Authorization: Bearer`) and WebSockets (subprotocol header) |
+| **Chat list** | Live list over `/ws/chat-list` — new-message and unread-count updates, unread & mention badges, last-message preview, mute state, pull-to-refresh |
+| **Chat room** | Message bubbles (own/other, avatars, timestamps), edits, deletes, replies, read receipts, mentions (`@user` / `@all`), markdown rendering, link launching, message search, forwarding, typing indicator, presence (online dots, live member count), optimistic sends with retry, infinite-scroll history via cursor pagination |
+| **Groups & rooms** | Create / search / join public rooms; protected rooms with join requests; private rooms; invite links and deep links (`https://<host>/join/<code>`, `chatapp://join/<code>`); room settings (name, picture, description, access, send policy); roles (owner / admin / member); kick, leave, self-mute |
+| **Friends & DMs** | User search, send / accept / decline / cancel friend requests, remove friends, block / unblock users; DMs open in one tap from the friends list (friend-gated, server-enforced) |
+| **Media** | Images, files, video and audio picked and uploaded over the chat WebSocket (start → chunks → complete) with progress UI; inline image/video bubbles, file cards, captions, full-screen image viewer; share / save |
+| **Encrypted dictionary** | Per-chat code-word dictionary, end-to-end encrypted client-side (X25519 device keypairs + AES chat key wrapped per member; optional passphrase-locked mode). The server stores opaque blobs only |
+| **Local storage** | Hive KV cache encrypted at rest (AES-256, key in platform secure storage) — offline chat pages; Drift/SQLite local-first foundation for chat list + message history (`lib/db/local_db.dart`) |
+| **Notifications** | FCM push wiring (`firebase_messaging`; enabled once Firebase is configured) with tap-to-open routing, plus local notifications on Linux desktop; Android battery-optimisation prompt |
+| **UI** | Material 3, light / dark / system theme with selectable seed colour |
 
-  ```sh
-  ssh -N -L 3001:localhost:3001 link@fastify-server.local
-  ./run_web.sh
-  ```
+## How it talks to the backend
 
-  `run_web.sh` defaults `API_HOST` to `http://localhost:3001` and verifies the
-  tunnel is up before launching. Override with `API_HOST=http://host:port`
-  when the backend runs elsewhere.
+- **REST**: `https://host/api/...` with `Authorization: Bearer <Clerk JWT>`
+- **WebSockets**: `/ws/chat?chatId=...` (one connection per open room — messages,
+  edits, deletes, typing, presence, media upload) and `/ws/chat-list`
+  (list updates, unread counts). The JWT rides in the WebSocket subprotocol
+  header, not the URL.
+- **Messages are sent over the WebSocket only** (REST `POST .../messages` does
+  not broadcast); the chat history is fetched through REST pages with a
+  `before` cursor.
 
-Both scripts pull `CLERK_PUBLISHABLE_KEY` from `./env`, `../backend/.env`, or
-`~/.chat_app.env`.
+`lib/` is layered: `core/` (config, REST + WS clients, reconnect policy, deep
+links) → `models/` → `repositories/` (JSON → models, REST calls) →
+`providers/` (Riverpod state per screen area) → `screens/` + `widgets/` →
+`services/` (crypto, notifications, platform glue) and `db/` (local-first
+storage).
 
-## Getting Started
+## Run it
 
-This project is a starting point for a Flutter application.
+Requirements: Flutter SDK, a running
+[chat-system](https://github.com/Link2004tw/chat-system) backend, and a Clerk
+instance (with the **Native** platform enabled for mobile).
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+cd flutter-app
+flutter pub get
+flutter run -d linux \
+  --dart-define=API_HOST=localhost:3001 \
+  --dart-define=CLERK_PUBLISHABLE_KEY=pk_test_...
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+`API_HOST` accepts a bare host (`192.168.1.20`), `host:port` or a full
+`https://...` URL (TLS WebSockets included). Defaults to `localhost` on
+`http://localhost:3001`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+| Target | `API_HOST` |
+|---|---|
+| Linux desktop | `localhost:3001` (default) |
+| Android emulator | `10.0.2.2:3001` |
+| Physical device | `<your machine's LAN IP>:3001` |
+| Web (Chrome) | `http://localhost:3001` — the backend must be reachable without a browser-warning interstitial; use the `run_web.sh` helper (it verifies reachability first) |
+| Deployed backend | `https://api.example.com` |
+
+Helper scripts:
+
+- `./run_linux.sh` — Linux desktop, reads `CLERK_PUBLISHABLE_KEY` from `./env`,
+  `../backend/.env` or `~/.chat_app.env`
+- `./run_web.sh` — Chrome, defaults `API_HOST` to `http://localhost:3001`
+
+Environment for optional features: FCM push needs a Firebase project
+(`flutterfire configure`); it stays disabled and harmless until configured —
+see `lib/services/push_wiring.dart` and `chat-system/SECURITY-NOTES.md`.
+
+## Tests
+
+```bash
+flutter analyze          # clean
+flutter test             # 426 tests, 40 test files
+```
+
+Tests cover the data layer (JSON normalisation, repositories, Drift DAOs),
+WebSocket protocol handling and reconnect policy, chat-room and chat-list
+providers, the E2E dictionary crypto, cache encryption, notifications routing,
+and widget tests for the main screens.
+
+> On Linux the Drift/SQLite tests (`test/local_db_test.dart`) need the system
+> SQLite library: `sudo apt install libsqlite3-dev` (the sqlite3 Dart package
+> loads `libsqlite3.so`).
+
+## Docs & project notes
+
+- `PLAN.md` — the backend API contract this app plugs into and the phased plan
+  behind it
+- `tasks.md` — the full task log (chat, media, presence, friends & DMs,
+  hardening, push, local-first)
+- `lib/db/local_db.dart` — local-first storage foundation (Drift/SQLite mirror
+  of the chat list and message history), with its DAO tests in
+  `test/local_db_test.dart`
+- The backend side — endpoints, permission model, E2E dictionary storage and
+  accepted risks — is documented in the
+  [chat-system](https://github.com/Link2004tw/chat-system) repo
