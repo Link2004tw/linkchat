@@ -1,5 +1,7 @@
 # linkchat
 
+**Live interactive demo:** [link2004tw.github.io/projects/chat-platform/](https://link2004tw.github.io/projects/chat-platform/) — tour of the eight app screens, the encrypted code-word dictionary and the message-transform demo.
+
 A Flutter chat client for the [chat-system](https://github.com/Link2004tw/chat-system)
 backend — real-time messaging over WebSockets, friends & DMs, groups with a
 full role/permission model, media sharing, an end-to-end encrypted per-chat
